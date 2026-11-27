@@ -28,6 +28,8 @@ TS_AUTOSTART=1
 TS_STOP_TIMEOUT=10
 TS_LOG_MAX_KB=2048
 TS_VPN_COEXIST=1
+TS_FAKEIP_VIA_VPN=1
+TS_FAKEIP_RANGE="198.18.0.0/15"
 
 # shellcheck source=../settings.conf
 [ -f "$TS_CONF" ] && . "$TS_CONF"
@@ -152,6 +154,46 @@ vpn_isolation() {
 		name="$(ip -o link show 2>/dev/null | awk -F': ' -v i="$iif" '$1 == i { sub(/@.*/, "", $2); print $2 }')"
 		echo "$n ${name:-if$iif}"
 	done
+}
+
+# conf_get KEY DEFAULT: current value from settings.conf (re-read every call, so
+# toggles from the app apply without a restart).
+conf_get() {
+	v="$(sed -n "s/^$1=//p" "$TS_CONF" 2>/dev/null | tr -d '"' | tail -n 1)"
+	echo "${v:-$2}"
+}
+
+# Other VPN interfaces that are up (tun0, ppp0, wg0, ...), excluding tailscale0.
+vpn_interfaces() {
+	ip -o link show up 2>/dev/null | awk -F': ' '$2 ~ /^(tun|ppp|wg|ipsec|utun)/ && $2 !~ /^tailscale/ { sub(/@.*/, "", $2); print $2 }'
+}
+
+# netd routing table of the first active VPN (netd names it after the interface).
+vpn_table() {
+	for i in $(vpn_interfaces); do
+		[ -n "$(ip -4 route show table "$i" 2>/dev/null | head -n 1)" ] && {
+			echo "$i"
+			return 0
+		}
+	done
+	return 1
+}
+
+# First IPv4 address a host name resolves to, through the same resolver (netd) and
+# uid (root) that tailscaled uses. toybox ping prints "PING host (1.2.3.4) ...".
+resolve_host() {
+	ping -c 1 -w 2 "$1" 2>&1 | sed -n '1s/^PING [^(]*(\([0-9.]*\)).*/\1/p'
+}
+
+# ip_in_cidr 198.18.0.5 198.18.0.0/15
+ip_in_cidr() {
+	awk -v ip="$1" -v cidr="$2" '
+		function n(a,  p) { split(a, p, "."); return ((p[1] * 256 + p[2]) * 256 + p[3]) * 256 + p[4] }
+		BEGIN {
+			split(cidr, c, "/"); bits = (c[2] == "" ? 32 : c[2]); size = 2 ^ (32 - bits)
+			base = n(c[1]); base -= base % size
+			exit !(ip ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/ && n(ip) >= base && n(ip) < base + size)
+		}'
 }
 
 module_disabled() {

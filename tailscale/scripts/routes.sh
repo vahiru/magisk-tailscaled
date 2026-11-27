@@ -15,7 +15,16 @@
 #    accepted subnet routes) gets its own rule, so tailnet traffic never ends up in
 #    the other VPN, whatever priorities a given Android version uses.
 #
-# Only rules at TS_UNDERLAY_PREF and TS_ROUTE_PREF are touched.
+# 3. Fake-IP proxies: Clash / mihomo / sing-box in fake-ip mode answer DNS with
+#    addresses from 198.18.0.0/15 that only mean something inside the proxy. tailscaled
+#    resolves controlplane.tailscale.com through netd like every root process, so it
+#    gets such an address; rule 1 would then send it out of Wi-Fi / mobile data, where
+#    it is a black hole ("waiting for login link" forever). Traffic of tailscaled to the
+#    fake-IP range is sent into the VPN instead (TS_FAKEIP_VIA_VPN, TS_FAKEIP_RANGE),
+#    so the proxy maps it back to the real host. The clean fix is still to add
+#    +.tailscale.com / +.tailscale.io to the proxy's fake-ip-filter.
+#
+# Only rules at TS_FAKEIP_PREF, TS_UNDERLAY_PREF and TS_ROUTE_PREF are touched.
 #
 #   routes.sh loop    keep rules in sync while tailscaled runs (started by tailscaled.service)
 #   routes.sh sync    one sync pass
@@ -25,6 +34,7 @@ DIR="$(dirname "$(realpath "$0")")"
 # shellcheck source=common.sh
 . "$DIR/common.sh"
 
+TS_FAKEIP_PREF=9490
 TS_UNDERLAY_PREF=9500
 TS_ROUTE_PREF=9510
 TS_ROUTE_TABLE=52
@@ -83,13 +93,36 @@ sync_underlay() {
 	fi
 }
 
+# Prints "<range> <table>" of the managed fake-IP rule.
+current_fakeip() {
+	ip -4 rule show 2>/dev/null | sed -n "s/^${TS_FAKEIP_PREF}:.* to \([^ ]*\) .*lookup \([^ ]*\).*/\1 \2/p" | head -n 1
+}
+
+# Fake-IP answers only exist while a proxy VPN is up, so the rule follows that VPN.
+sync_fakeip() {
+	range="$(conf_get TS_FAKEIP_RANGE "$TS_FAKEIP_RANGE")"
+	table=""
+	if coexist_enabled && [ "$(conf_get TS_FAKEIP_VIA_VPN 1)" != 0 ]; then
+		table="$(vpn_table)"
+	fi
+	want="${table:+$range $table}"
+	have="$(current_fakeip)"
+	[ "$want" = "$have" ] && return 0
+	while ip -4 rule del pref "$TS_FAKEIP_PREF" 2>/dev/null; do :; done
+	if [ -n "$table" ] &&
+		ip -4 rule add pref "$TS_FAKEIP_PREF" fwmark "$TS_BYPASS_MARK" to "$range" lookup "$table" 2>/dev/null; then
+		log Info "VPN coexist: tailscaled traffic to fake-IP range $range -> $table"
+	elif [ -n "$have" ]; then
+		log Info "VPN coexist: fake-IP rule removed"
+	fi
+}
+
 current_rules() {
 	ip -"$1" rule show 2>/dev/null | sed -n "s/^${TS_ROUTE_PREF}:.* to \([^ ]*\) lookup ${TS_ROUTE_TABLE}.*/\1/p"
 }
 
 coexist_enabled() {
-	v="$(sed -n 's/^TS_VPN_COEXIST=//p' "$TS_CONF" 2>/dev/null | tr -d '"' | tail -n 1)"
-	[ "${v:-1}" != 0 ]
+	[ "$(conf_get TS_VPN_COEXIST 1)" != 0 ]
 }
 
 sync_family() {
@@ -116,6 +149,7 @@ sync_all() {
 			while ip -"$fam" rule del pref "$pref" 2>/dev/null; do :; done
 		done
 	done
+	sync_fakeip
 	sync_underlay 4
 	sync_underlay 6
 	sync_family 4
@@ -124,7 +158,7 @@ sync_all() {
 
 clear_all() {
 	for fam in 4 6; do
-		for pref in "$TS_UNDERLAY_PREF" "$TS_ROUTE_PREF" $TS_OLD_PREFS; do
+		for pref in "$TS_FAKEIP_PREF" "$TS_UNDERLAY_PREF" "$TS_ROUTE_PREF" $TS_OLD_PREFS; do
 			while ip -"$fam" rule del pref "$pref" 2>/dev/null; do :; done
 		done
 	done
@@ -149,6 +183,7 @@ loop)
 sync) sync_all ;;
 clear) clear_all ;;
 show)
+	echo "Fake-IP range -> table: $(current_fakeip)"
 	for fam in 4 6; do
 		echo "IPv$fam tailscaled traffic -> $(current_underlay "$fam" | head -n 1)"
 		echo "IPv$fam routes kept on Tailscale:"

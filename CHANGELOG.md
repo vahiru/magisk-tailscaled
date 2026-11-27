@@ -1,3 +1,28 @@
+## Unreleased
+
+### Fixes
+- **Login stuck at "waiting for login link" behind a fake-IP proxy** (Clash / mihomo /
+  FlClash / sing-box). tailscaled resolved `controlplane.tailscale.com` to a fake IP from
+  `198.18.0.0/15`, then VPN coexistence sent that connection out of Wi-Fi / mobile data,
+  where the address does not exist. tailscaled's traffic to the fake-IP range now goes into
+  the proxy VPN instead (rule 9490, `TS_FAKEIP_VIA_VPN`, `TS_FAKEIP_RANGE`), so the proxy maps
+  it back to the real host. Adding `+.tailscale.com` / `+.tailscale.io` to the proxy's
+  `fake-ip-filter` remains the cleanest fix.
+- **`tailscale up` / `login` dead end on stale settings.** `ExitNodeAllowLANAccess` left on
+  without an exit node made the CLI demand `--exit-node-allow-lan-access`, which it then
+  rejects without `--exit-node`. The app now connects with a bare `tailscale up` (any flag,
+  even `--timeout`, re-checks every non-default setting), clears stale exit-node settings
+  before logging in, passes the settings it manages explicitly, and falls back to `--reset`
+  if another non-default setting still blocks the login.
+- **No feedback when login or connect fails.** CLI errors are shown in full (the `Error:`
+  line, or the whole output in a dialog) instead of the last line. If no login link appears
+  within 10 s, the app checks the control server (fake-IP DNS, daemon state, last control
+  error in `tailscaled.log`) and shows what to do; it also picks the login URL from
+  `tailscale status` when the CLI does not print it. A timed-out connect runs the same check.
+
+### Other
+- New `tailscaled.service check [control-url]`, also part of `diag`.
+
 ## v3.2.1.0
 
 - Detect Android's VPN ingress isolation (`IIF_MATCH`), the usual reason the tailnet stops

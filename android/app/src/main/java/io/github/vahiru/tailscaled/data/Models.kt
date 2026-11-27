@@ -121,12 +121,36 @@ data class TsPrefs(
     val runSsh: Boolean = false,
     val shieldsUp: Boolean = false,
     val exitNodeAllowLan: Boolean = false,
+    val exitNodeId: String = "",
+    val exitNodeIp: String = "",
     val wantRunning: Boolean = false,
     val advertiseExitNode: Boolean = false,
     val advertiseRoutes: List<String> = emptyList(),
     val hostname: String = "",
     val loggedOut: Boolean = false,
 ) {
+    val hasExitNode: Boolean get() = exitNodeId.isNotBlank() || exitNodeIp.isNotBlank()
+
+    /**
+     * `ExitNodeAllowLANAccess` left on without an exit node. `tailscale up/login` then demands
+     * `--exit-node-allow-lan-access`, which it rejects without `--exit-node`: a dead end.
+     */
+    val staleExitNodeAllowLan: Boolean get() = exitNodeAllowLan && !hasExitNode
+
+    /**
+     * Flags that keep the non-default settings this app manages when passed to
+     * `tailscale login`, which refuses to run if a non-default setting is not mentioned.
+     * Exit node settings are left out on purpose, see [staleExitNodeAllowLan].
+     */
+    fun loginFlags(): List<String> = buildList {
+        if (routeAll) add("--accept-routes")
+        if (!corpDns) add("--accept-dns=false")
+        if (runSsh) add("--ssh")
+        if (shieldsUp) add("--shields-up")
+        if (advertiseExitNode) add("--advertise-exit-node")
+        if (advertiseRoutes.isNotEmpty()) add("--advertise-routes=" + advertiseRoutes.joinToString(","))
+    }
+
     companion object {
         fun parse(json: String): TsPrefs {
             val o = JSONObject(json)
@@ -138,6 +162,8 @@ data class TsPrefs(
                 runSsh = o.optBoolean("RunSSH"),
                 shieldsUp = o.optBoolean("ShieldsUp"),
                 exitNodeAllowLan = o.optBoolean("ExitNodeAllowLANAccess"),
+                exitNodeId = o.str("ExitNodeID"),
+                exitNodeIp = o.str("ExitNodeIP"),
                 wantRunning = o.optBoolean("WantRunning"),
                 advertiseExitNode = "0.0.0.0/0" in routes || "::/0" in routes,
                 advertiseRoutes = routes.filter { it != "0.0.0.0/0" && it != "::/0" },
@@ -171,11 +197,65 @@ data class ModuleInfo(
      * from the VPN interface, so replies arriving via tailscale0 are dropped.
      */
     val vpnIsolatedApps: Int = 0,
+    /** VPN table that tailscaled's traffic to proxy fake IPs is sent to, empty if none. */
+    val fakeIpRule: String = "",
 ) {
     val vpnActive: Boolean get() = vpnInterfaces.isNotEmpty()
 
     val daemonRunning: Boolean get() = daemonPid != null
 }
+
+/** Result of `tailscaled.service check`: can tailscaled reach the control server? */
+data class ControlCheck(
+    val host: String = "",
+    /** What the control host resolves to for root (= for tailscaled). */
+    val address: String = "",
+    /** [address] is inside the proxy fake-IP range [range]. */
+    val fakeIp: Boolean = false,
+    val range: String = "",
+    val vpnInterfaces: List<String> = emptyList(),
+    val coexist: Boolean = true,
+    val fakeIpViaVpn: Boolean = true,
+    /** VPN table currently receiving tailscaled's fake-IP traffic, empty if none. */
+    val fakeIpRule: String = "",
+    val daemonRunning: Boolean = false,
+    /** Latest control-plane error line from tailscaled.log. */
+    val logError: String = "",
+) {
+    companion object {
+        fun parse(text: String): ControlCheck {
+            val kv = parseKv(text)
+            return ControlCheck(
+                host = kv["HOST"].orEmpty(),
+                address = kv["ADDR"].orEmpty(),
+                fakeIp = kv["FAKEIP"] == "1",
+                range = kv["RANGE"].orEmpty(),
+                vpnInterfaces = kv["VPNIF"].orEmpty().split(' ').filter { it.isNotBlank() },
+                coexist = kv["COEXIST"] != "0",
+                fakeIpViaVpn = kv["FAKEIP_VIA_VPN"] != "0",
+                fakeIpRule = kv["FAKEIP_RULE"].orEmpty(),
+                daemonRunning = kv["DAEMON"] == "1",
+                logError = kv["LOGERR"].orEmpty(),
+            )
+        }
+    }
+}
+
+/**
+ * The line of CLI output that explains a failure: an "Error:"-style line if there is one,
+ * otherwise the last non-blank line.
+ */
+fun cliErrorLine(output: String): String {
+    val lines = output.lines().map { it.trim() }.filter { it.isNotEmpty() && it != "[timed out]" }
+    return lines.firstOrNull { l ->
+        l.startsWith("error", ignoreCase = true) || l.startsWith("backend error", ignoreCase = true) ||
+            "can only be used" in l || "requires mentioning" in l || l.startsWith("invalid", ignoreCase = true)
+    } ?: lines.lastOrNull().orEmpty()
+}
+
+/** `tailscale up/login` refused because a non-default setting was not mentioned. */
+fun isAccidentalRevertError(output: String): Boolean =
+    "requires mentioning all" in output || "non-default flags" in output
 
 internal fun JSONObject.str(key: String): String =
     if (isNull(key)) "" else optString(key, "")

@@ -140,4 +140,23 @@
     <string name="share">Share</string>
     <string name="vpn_isolation_on">This VPN blocks replies from Tailscale for %1$d apps: the tailnet will not work in them</string>
     <string name="vpn_isolation_fix">Fix in the VPN app (any one): exclude 100.64.0.0/10 and fd7a:115c:a1e0::/48 from the VPN; or turn on \"Allow apps to bypass VPN\"; or exclude the app (e.g. Termux) from the VPN.</string>
+    <string name="login_stalled">The login is not making progress</string>
+    <string name="login_notes">Notes</string>
+    <string name="login_checking">Checking the connection to the control server…</string>
+    <string name="msg_login_first">Log in first</string>
+    <string name="up_timed_out">tailscale up timed out: the control server did not answer.</string>
+    <string name="vpn_fakeip_routed">Control traffic to proxy fake IPs goes through %1$s</string>
+    <string name="hint_stale_exit_lan">Cleared \"Allow LAN access\" left on without an exit node; it made tailscale login refuse to run. Turn it on again after choosing an exit node.</string>
+    <string name="hint_login_reset">Another non-default setting blocked the login, retried with --reset (settings shown in this app are kept; tags / operator are reset).</string>
+    <string name="hint_check_failed">The control server check could not run. Update the module, then run Diagnostics in Settings.</string>
+    <string name="hint_dns_failed">%1$s does not resolve. Check the network and the DNS of the active VPN.</string>
+    <string name="hint_dns_ok">%1$s resolves to %2$s (not a fake IP). Check the network or the daemon log.</string>
+    <string name="hint_fakeip_routed">%1$s resolves to the proxy fake IP %2$s. tailscaled\'s traffic to it is sent through %3$s; if the login still hangs, the proxy is not forwarding it (check its rules for tailscale.com).</string>
+    <string name="hint_fakeip_coexist_off">%1$s resolves to the proxy fake IP %2$s, which only exists inside the proxy, but tailscaled bypasses the VPN: the connection goes nowhere. Turn on \"VPN coexistence\" in Settings, or use the fix below.</string>
+    <string name="hint_fakeip_via_vpn_off">%1$s resolves to the proxy fake IP %2$s, but TS_FAKEIP_VIA_VPN=0 in settings.conf, so tailscaled sends it out of Wi-Fi / mobile data where it goes nowhere.</string>
+    <string name="hint_fakeip_no_route">%1$s resolves to the proxy fake IP %2$s and no VPN routing table was found to send it to.</string>
+    <string name="hint_fakeip_filter">Fix in the proxy (Clash / mihomo / FlClash / sing-box): add +.tailscale.com and +.tailscale.io to fake-ip-filter (sing-box: exclude them from the fakeip DNS rule), then reconnect the proxy.</string>
+    <string name="hint_daemon_down">tailscaled is not running.</string>
+    <string name="hint_log_error">Last control error in tailscaled.log: %1$s</string>
+    <string name="hint_backend_state">Backend state: %1$s</string>
 </resources>

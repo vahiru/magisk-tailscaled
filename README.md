@@ -59,6 +59,7 @@ Android's VPN rules (priority 13000), so it runs side by side with VPN apps:
 |---|---|
 | Tailnet devices (`100.64.0.0/10`, `fd7a:115c:a1e0::/48`) | Tailscale (VPN coexistence rules at 9510, ahead of all Android rules) |
 | tailscaled's own WireGuard / DERP traffic | physical network, never the other VPN (rule 9500) |
+| tailscaled's traffic to proxy fake IPs (`198.18.0.0/15`) | the other VPN, so a fake-ip proxy can map it back (rule 9490) |
 | Accepted subnet routes | Tailscale, thanks to the module's *VPN coexistence* rules (9510) |
 | Other internet traffic | the other VPN |
 | Tailscale exit node | no effect until the other VPN is turned off |
@@ -66,6 +67,11 @@ Android's VPN rules (priority 13000), so it runs side by side with VPN apps:
 
 - VPN coexistence is on by default (`TS_VPN_COEXIST=1` in `settings.conf`); `tailscaled.service routes`
   lists the active rules. The app shows a summary card when another VPN is detected.
+- Fake-IP proxies (Clash / mihomo / FlClash / sing-box with `fake-ip`): tailscaled resolves
+  `controlplane.tailscale.com` through the proxy's DNS like every root process, so it gets a
+  fake IP. Rule 9490 sends that traffic into the proxy instead of a black hole. Better: add
+  `+.tailscale.com` and `+.tailscale.io` to `fake-ip-filter` so tailscaled gets real addresses
+  and connects directly. `su -c tailscaled.service check` shows what the control server resolves to.
 - Android *Private DNS* (DNS over TLS) bypasses Tailscale DNS, so MagicDNS does not work with it.
 - Problems? Run `su -c tailscaled.service diag` (or Settings → Diagnostics in the app) and attach the report.
 
@@ -144,6 +150,8 @@ TS_AUTOSTART=1                         # start on boot
 TS_STOP_TIMEOUT=10                     # seconds before SIGKILL on stop
 TS_LOG_MAX_KB=2048                     # log trim threshold
 TS_VPN_COEXIST=1                       # keep subnet routes on Tailscale while another VPN is on
+TS_FAKEIP_VIA_VPN=1                    # send tailscaled's traffic to proxy fake IPs into that VPN
+TS_FAKEIP_RANGE="198.18.0.0/15"        # fake-ip range of the proxy (Clash / sing-box default)
 ```
 
 ## Available commands
@@ -156,6 +164,7 @@ TS_VPN_COEXIST=1                       # keep subnet routes on Tailscale while a
   - `log [daemon|service]`
   - `info`: Android version, kernel, page size, root manager, binaries (include this in bug reports)
   - `routes`: routes kept on Tailscale while another VPN is active
+  - `check [control-url]`: can tailscaled reach the control server? (fake-IP DNS, last control error)
   - `diag`: diagnostic report (routing, DNS, logs), also saved to `run/diag.txt`
 
 ## Example of Using Tailscale

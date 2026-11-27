@@ -230,6 +230,33 @@ fun LoginScreen(
                 }
             }
 
+            if (login.hints.isNotEmpty() || login.checking) {
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            stringResource(if (login.stalled) R.string.login_stalled else R.string.login_notes),
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        if (login.checking) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                                Spacer(Modifier.size(8.dp))
+                                Text(stringResource(R.string.login_checking), style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                        login.hints.forEach { hint ->
+                            SelectionContainer { Text("• $hint", style = MaterialTheme.typography.bodySmall) }
+                        }
+                    }
+                }
+            }
+
             if (login.error.isNotBlank()) {
                 Card(
                     colors = CardDefaults.cardColors(

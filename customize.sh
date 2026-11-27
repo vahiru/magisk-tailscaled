@@ -123,6 +123,9 @@ fi
 if ! grep -q '^TS_VPN_COEXIST=' "$TS_DIR/settings.conf" 2>/dev/null; then
 	printf '\n# Keep accepted subnet routes on Tailscale while another VPN app is active.\nTS_VPN_COEXIST=1\n' >>"$TS_DIR/settings.conf"
 fi
+if ! grep -q '^TS_FAKEIP_VIA_VPN=' "$TS_DIR/settings.conf" 2>/dev/null; then
+	printf '\n# Send tailscaled traffic to proxy fake IPs (Clash / sing-box fake-ip mode) into that VPN.\nTS_FAKEIP_VIA_VPN=1\nTS_FAKEIP_RANGE="198.18.0.0/15"\n' >>"$TS_DIR/settings.conf"
+fi
 
 ui_print "- Extracting module files"
 unzip -qqo "$ZIPFILE" module.prop service.sh action.sh uninstall.sh -d "$MODPATH"

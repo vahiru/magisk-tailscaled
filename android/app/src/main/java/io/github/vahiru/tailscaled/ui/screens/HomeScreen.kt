@@ -265,6 +265,9 @@ private fun VpnCoexistCard(state: UiState) {
             } else {
                 VpnLine(false, stringResource(R.string.vpn_subnets_lost))
             }
+            if (module.fakeIpRule.isNotBlank()) {
+                VpnLine(true, stringResource(R.string.vpn_fakeip_routed, module.fakeIpRule))
+            }
             VpnLine(null, stringResource(R.string.vpn_internet_via_vpn))
             if (usingExitNode) VpnLine(false, stringResource(R.string.vpn_exit_node_inactive))
             if (prefs?.corpDns != false) VpnLine(false, stringResource(R.string.vpn_magicdns))

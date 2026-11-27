@@ -140,4 +140,23 @@
     <string name="share">分享</string>
     <string name="vpn_isolation_on">该 VPN 开启了入站隔离：%1$d 个 App 收不到 Tailscale 的回包，在这些 App 里 tailnet 不通</string>
     <string name="vpn_isolation_fix">在 VPN 软件中任选一种：排除 100.64.0.0/10 和 fd7a:115c:a1e0::/48；或开启“允许应用绕过 VPN”；或将该 App（如 Termux）设为不走 VPN。</string>
+    <string name="login_stalled">登录没有进展</string>
+    <string name="login_notes">提示</string>
+    <string name="login_checking">正在检查到控制服务器的连接…</string>
+    <string name="msg_login_first">请先登录</string>
+    <string name="up_timed_out">tailscale up 超时：控制服务器没有响应。</string>
+    <string name="vpn_fakeip_routed">发往代理 Fake-IP 的控制流量经由 %1$s</string>
+    <string name="hint_stale_exit_lan">已清除未设置出口节点时残留的「允许访问局域网」，它会导致 tailscale login 拒绝执行。选好出口节点后可再次开启。</string>
+    <string name="hint_login_reset">其他非默认设置阻止了登录，已用 --reset 重试（本应用里显示的设置会保留，tags / operator 会被重置）。</string>
+    <string name="hint_check_failed">无法执行控制服务器检查。请更新模块，然后在设置中运行诊断。</string>
+    <string name="hint_dns_failed">无法解析 %1$s，请检查网络和当前 VPN 的 DNS。</string>
+    <string name="hint_dns_ok">%1$s 解析为 %2$s（不是 Fake-IP）。请检查网络或守护进程日志。</string>
+    <string name="hint_fakeip_routed">%1$s 被解析为代理的 Fake-IP %2$s。tailscaled 发往它的流量已改走 %3$s；如果仍然卡住，说明代理没有转发它（检查代理中 tailscale.com 的规则）。</string>
+    <string name="hint_fakeip_coexist_off">%1$s 被解析为代理的 Fake-IP %2$s，这个地址只在代理内部有效，而 tailscaled 绕过了 VPN 直连，连接会进入黑洞。请在设置中开启「VPN 共存」，或使用下面的方法。</string>
+    <string name="hint_fakeip_via_vpn_off">%1$s 被解析为代理的 Fake-IP %2$s，但 settings.conf 中 TS_FAKEIP_VIA_VPN=0，tailscaled 会从 Wi-Fi / 移动数据直连该地址，连接进入黑洞。</string>
+    <string name="hint_fakeip_no_route">%1$s 被解析为代理的 Fake-IP %2$s，且没有找到可转发的 VPN 路由表。</string>
+    <string name="hint_fakeip_filter">在代理中修复（Clash / mihomo / FlClash / sing-box）：把 +.tailscale.com 和 +.tailscale.io 加入 fake-ip-filter（sing-box：从 fakeip DNS 规则中排除），然后重连代理。</string>
+    <string name="hint_daemon_down">tailscaled 没有运行。</string>
+    <string name="hint_log_error">tailscaled.log 中最近的控制面错误：%1$s</string>
+    <string name="hint_backend_state">后端状态：%1$s</string>
 </resources>

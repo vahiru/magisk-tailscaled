@@ -19,6 +19,7 @@ usage: ${scripts_name} <command> [option]
   log [daemon|service]  Follow the daemon log or show the service log
   info                  Show environment info (Android / kernel / root manager)
   routes                Show routes kept on Tailscale while another VPN is active
+  check [control-url]   Check that the control server is reachable (fake-IP proxies etc.)
   diag                  Collect a diagnostic report (also saved to run/diag.txt)
   help                  Show this message
 
@@ -143,6 +144,7 @@ do_info() {
 	echo "  jq           : $(have_jq && jq --version 2>/dev/null || echo 'not usable')"
 	echo "  Daemon args  : ${TS_DAEMON_ARGS}"
 	echo "  VPN coexist  : $([ "$TS_VPN_COEXIST" = 0 ] && echo off || echo on)"
+	echo "  Fake-IP rule : $(ip -4 rule show 2>/dev/null | sed -n 's/^9490:.* to \([^ ]*\).* lookup \([^ ]*\).*/\1 -> \2/p' | head -n 1)"
 	iso="$(vpn_isolation)"
 	if [ -n "$iso" ]; then
 		echo "  VPN isolation: ON, ${iso% *} apps can only receive on ${iso#* }"
@@ -321,6 +323,31 @@ do_status() {
   fi
 }
 
+# Why can't tailscaled reach the control server? Prints KEY=VALUE lines (parsed by
+# the app), e.g. when a fake-IP proxy (Clash / mihomo / sing-box) answers its DNS.
+do_check() {
+	url="${1:-$(timeout 5 "$TS_CLI_BIN" debug prefs 2>/dev/null | sed -n 's/.*"ControlURL": *"\([^"]*\)".*/\1/p' | head -n 1)}"
+	host="${url#*://}"
+	host="${host%%/*}"
+	host="${host%%:*}"
+	[ -n "$host" ] || host="controlplane.tailscale.com"
+	range="$(conf_get TS_FAKEIP_RANGE "$TS_FAKEIP_RANGE")"
+	addr="$(resolve_host "$host")"
+	fake=0
+	[ -n "$addr" ] && ip_in_cidr "$addr" "$range" && fake=1
+	echo "HOST=$host"
+	echo "ADDR=$addr"
+	echo "FAKEIP=$fake"
+	echo "RANGE=$range"
+	echo "VPNIF=$(vpn_interfaces | tr '\n' ' ')"
+	echo "COEXIST=$(conf_get TS_VPN_COEXIST 1)"
+	echo "FAKEIP_VIA_VPN=$(conf_get TS_FAKEIP_VIA_VPN 1)"
+	echo "FAKEIP_RULE=$(ip -4 rule show 2>/dev/null | sed -n 's/^9490:.* lookup \([^ ]*\).*/\1/p' | head -n 1)"
+	echo "DAEMON=$(daemon_pid >/dev/null && echo 1 || echo 0)"
+	# Most recent control-plane error from the daemon log, if any.
+	echo "LOGERR=$(tail -n 300 "$TS_LOG_FILE" 2>/dev/null | grep -iE 'fetch control key|control.*(timeout|deadline exceeded|refused|unreachable|no route)|dial tcp .*(timeout|refused|unreachable)' | tail -n 1 | cut -c 1-400)"
+}
+
 # Everything needed to debug routing / DNS problems on a device, in one report.
 do_diag() {
 	section() { printf '\n===== %s =====\n' "$1"; }
@@ -330,6 +357,8 @@ do_diag() {
 		do_info
 		section "tailscale status"
 		timeout 10 "$TS_CLI_BIN" status 2>&1 | head -n 60
+		section "control server check"
+		do_check
 		section "tailscale prefs"
 		timeout 10 "$TS_CLI_BIN" debug prefs 2>&1
 		section "ip rule (IPv4)"
@@ -383,6 +412,7 @@ status) do_status "$2" ;;
 log) do_log "$2" ;;
 info) do_info ;;
 routes) sh "${TS_SCRIPTS_DIR}/routes.sh" show ;;
+check) do_check "$2" ;;
 diag) do_diag ;;
 help | -h | --help | "") usage ;;
 *)
